@@ -26,9 +26,13 @@ async def run_paper_ingestion_pipeline(
     """
     arxiv_client, _, database, metadata_fetcher, _ = get_cached_services()
 
-    effective_max = max_results or arxiv_client.max_results
-    effective_from = from_date or target_date
-    effective_to = to_date or target_date
+    effective_max = int(max_results) if max_results is not None else arxiv_client.max_results
+    if from_date is None and to_date is None:
+        effective_from = target_date
+        effective_to = target_date
+    else:
+        effective_from = from_date
+        effective_to = to_date
     logger.info(
         f"Running ingestion pipeline (max_results={effective_max}, "
         f"from_date={effective_from}, to_date={effective_to}, process_pdfs={process_pdfs})"
@@ -62,7 +66,7 @@ def fetch_daily_papers(**context):
     from_date = conf.get("from_date")
     to_date = conf.get("to_date")
     max_results = conf.get("max_results")
-    process_pdfs = conf.get("process_pdfs", True)
+    process_pdfs = True if conf.get("process_pdfs") is None else conf.get("process_pdfs")
 
     if to_date or from_date:
         target_date = to_date or from_date

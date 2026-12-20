@@ -121,3 +121,37 @@ def test_index_papers_hybrid_skips_when_flag_or_missing_jina_key():
     assert "JINA_API_KEY" in result_no_key["reason"]
     assert result_no_key["papers_processed"] == 0
     ti.xcom_push.assert_called_with(key="hybrid_index_stats", value=result_no_key)
+
+
+def test_run_paper_ingestion_pipeline_preserves_single_sided_date_range():
+    mock_arxiv = SimpleNamespace(max_results=15)
+    mock_session = MagicMock()
+    mock_db = MagicMock()
+    mock_db.get_session.return_value.__enter__.return_value = mock_session
+    mock_fetcher = MagicMock()
+    mock_fetcher.fetch_and_process_papers = AsyncMock(return_value={"papers_fetched": 5})
+
+    with patch.object(
+        fetching,
+        "get_cached_services",
+        return_value=(mock_arxiv, None, mock_db, mock_fetcher, None),
+    ):
+        import asyncio
+
+        asyncio.run(
+            fetching.run_paper_ingestion_pipeline(
+                target_date="20261201",
+                from_date="20261201",
+                to_date=None,
+                max_results="10",
+            )
+        )
+
+    mock_fetcher.fetch_and_process_papers.assert_awaited_once_with(
+        max_results=10,
+        from_date="20261201",
+        to_date=None,
+        process_pdfs=True,
+        store_to_db=True,
+        db_session=mock_session,
+    )
