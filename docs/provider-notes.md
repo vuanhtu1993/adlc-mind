@@ -95,20 +95,27 @@ Trong `compose.yml` gốc của `jamwithai`, các dịch vụ lưu trữ và qua
 
 ## Local RAM Baseline (docker stats)
 
-> **Trạng thái:** Chờ đo đạc thực tế ở **Task 4** sau khi hoàn tất tối ưu `compose.yml` profiles (Task 2) và khởi chạy core stack (`opensearch`, `api`, ...).
+> **Trạng thái:** Đã đo thực tế ngày **2026-12-20** sau khi chạy `docker compose up --build -d` (thời gian build & start lần đầu: `6m 25s`, đạt chuẩn `≤15 phút`). Cả 2 container đều đạt trạng thái `healthy`.
 
-Lệnh thu thập ở Task 4:
+Lệnh thu thập:
 
 ```bash
-docker compose up -d
-docker stats --no-stream
+docker compose up --build -d
+docker compose ps
+docker stats --no-stream rag-opensearch rag-api
 ```
 
 | Container Name | Image | Mem Usage / Limit | Mem % | CPU % | Ghi chú |
 |---|---|---|---|---|---|
-| *(Điền ở Task 4)* | — | — | — | — | — |
+| `rag-opensearch` | `opensearchproject/opensearch:2.19.0` | `1.155 GiB / 7.655 GiB` | `15.09%` | `2.23%` | Hybrid Search engine (`healthy` sau ~10.8s) |
+| `rag-api` | `adlcmind-api` (`uvicorn --workers 4`) | `1.683 GiB / 7.655 GiB` | `21.99%` | `1.72%` | FastAPI app nối external Supabase + Redis + Langfuse Cloud (`healthy`) |
 
-**Tổng RAM Local Baseline:** *(Điền ở Task 4 — mục tiêu siêu nhẹ ~2–3 GB RAM, không chạy `ollama`, `postgres`, `redis`, `langfuse*` local).*
+**Tổng RAM Local Baseline:** **~2.84 GiB** (đạt đúng mục tiêu siêu nhẹ ~2–3 GB RAM; `ollama`, `postgres`, `redis`, `langfuse*`, `clickhouse`, `airflow`, `opensearch-dashboards` đều nằm sau optional `profiles`, tốn **0 MB RAM** khi chạy mặc định).
+
+**Kết quả Live Smoke Verification qua Docker (`http://localhost:8000`):**
+- `GET /api/v1/infra/health` $\rightarrow$ `{"postgres":"ok","redis":"ok","langfuse_host_configured":true}`
+- `POST /api/v1/llm/smoke` (`provider="hive"`) $\rightarrow$ HTTP `200`, `deepseek-ai/deepseek-v4.1-flash-1214`, `content: "HIVE_OK"` (`50` tokens)
+- `POST /api/v1/llm/smoke` (`provider="stu"`) $\rightarrow$ HTTP `200`, `Claude-Haiku-4.5`, `content: "STU_OK"` (`22` tokens)
 
 ---
 
