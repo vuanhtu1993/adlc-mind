@@ -2,6 +2,7 @@ import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
+from src.config import get_settings
 from src.db.factory import make_database
 from src.services.indexing.factory import make_hybrid_indexing_service
 from src.services.opensearch.factory import make_opensearch_client_fresh
@@ -40,15 +41,37 @@ def index_papers_hybrid(**context):
     """Index papers with chunking and vector embeddings for hybrid search.
 
     This task:
-    1. Fetches recently processed papers from PostgreSQL
-    2. Chunks them into overlapping segments (600 words, 100 overlap)
-    3. Generates embeddings using Jina AI
-    4. Indexes chunks with embeddings into OpenSearch
+    1. Checks dag_run.conf['skip_indexing'] and JINA_API_KEY availability
+    2. Fetches recently processed papers from PostgreSQL
+    3. Chunks them into overlapping segments (600 words, 100 overlap)
+    4. Generates embeddings using Jina AI
+    5. Indexes chunks with embeddings into OpenSearch
     """
+    ti = context.get("ti")
+    conf = getattr(context.get("dag_run"), "conf", None) or {}
+
+    skip_reason = None
+    if conf.get("skip_indexing"):
+        skip_reason = "Skipped via dag_run.conf['skip_indexing']"
+    elif not (get_settings().jina_api_key or "").strip():
+        skip_reason = "JINA_API_KEY is not configured; skipping hybrid indexing"
+
+    if skip_reason:
+        skipped_stats = {
+            "skipped": True,
+            "reason": skip_reason,
+            "papers_processed": 0,
+            "total_chunks_created": 0,
+            "total_chunks_indexed": 0,
+            "total_embeddings_generated": 0,
+        }
+        logger.info(f"Skipping hybrid indexing: {skip_reason}")
+        if ti:
+            ti.xcom_push(key="hybrid_index_stats", value=skipped_stats)
+        return skipped_stats
+
     try:
         database = make_database()
-
-        ti = context.get("ti")
 
         fetch_results = None
         if ti:

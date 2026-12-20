@@ -9,25 +9,36 @@ logger = logging.getLogger(__name__)
 
 
 async def run_paper_ingestion_pipeline(
-    target_date: str,
+    target_date: Optional[str] = None,
     process_pdfs: bool = True,
+    max_results: Optional[int] = None,
+    from_date: Optional[str] = None,
+    to_date: Optional[str] = None,
 ) -> dict:
     """Async wrapper for the paper ingestion pipeline.
 
     :param target_date: Date to fetch papers for (YYYYMMDD format)
     :param process_pdfs: Whether to download and process PDFs
+    :param max_results: Optional override for maximum papers to fetch
+    :param from_date: Optional start date override (YYYYMMDD format)
+    :param to_date: Optional end date override (YYYYMMDD format)
     :returns: Dictionary with ingestion statistics
     """
     arxiv_client, _, database, metadata_fetcher, _ = get_cached_services()
 
-    max_results = arxiv_client.max_results
-    logger.info(f"Using default max_results from config: {max_results}")
+    effective_max = max_results or arxiv_client.max_results
+    effective_from = from_date or target_date
+    effective_to = to_date or target_date
+    logger.info(
+        f"Running ingestion pipeline (max_results={effective_max}, "
+        f"from_date={effective_from}, to_date={effective_to}, process_pdfs={process_pdfs})"
+    )
 
     with database.get_session() as session:
         return await metadata_fetcher.fetch_and_process_papers(
-            max_results=max_results,
-            from_date=target_date,
-            to_date=target_date,
+            max_results=effective_max,
+            from_date=effective_from,
+            to_date=effective_to,
             process_pdfs=process_pdfs,
             store_to_db=True,
             db_session=session,
@@ -38,7 +49,7 @@ def fetch_daily_papers(**context):
     """Fetch daily papers from arXiv and store in PostgreSQL.
 
     This task:
-    1. Determines the target date (defaults to yesterday)
+    1. Determines the target date or date range (supports dag_run.conf overrides, defaults to yesterday)
     2. Fetches papers from arXiv API
     3. Downloads and processes PDFs using Docling
     4. Stores metadata and parsed content in PostgreSQL
@@ -47,20 +58,35 @@ def fetch_daily_papers(**context):
     """
     logger.info("Starting daily paper fetching task")
 
-    execution_date = context.get("execution_date")
-    if execution_date:
-        target_dt = execution_date - timedelta(days=1)
-        target_date = target_dt.strftime("%Y%m%d")
-    else:
-        yesterday = datetime.now() - timedelta(days=1)
-        target_date = yesterday.strftime("%Y%m%d")
+    conf = getattr(context.get("dag_run"), "conf", None) or {}
+    from_date = conf.get("from_date")
+    to_date = conf.get("to_date")
+    max_results = conf.get("max_results")
+    process_pdfs = conf.get("process_pdfs", True)
 
-    logger.info(f"Fetching papers for date: {target_date}")
+    if to_date or from_date:
+        target_date = to_date or from_date
+    else:
+        execution_date = context.get("execution_date")
+        if execution_date:
+            target_dt = execution_date - timedelta(days=1)
+            target_date = target_dt.strftime("%Y%m%d")
+        else:
+            yesterday = datetime.now() - timedelta(days=1)
+            target_date = yesterday.strftime("%Y%m%d")
+
+    logger.info(
+        f"Fetching papers (target_date={target_date}, from_date={from_date}, "
+        f"to_date={to_date}, max_results={max_results}, process_pdfs={process_pdfs})"
+    )
 
     results = asyncio.run(
         run_paper_ingestion_pipeline(
             target_date=target_date,
-            process_pdfs=True,
+            from_date=from_date,
+            to_date=to_date,
+            max_results=max_results,
+            process_pdfs=process_pdfs,
         )
     )
 
