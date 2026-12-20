@@ -1,3 +1,5 @@
+import os
+
 from fastapi import APIRouter
 from sqlalchemy import text
 
@@ -53,16 +55,23 @@ async def health_check(settings: SettingsDep, database: DatabaseDep, opensearch_
     _check_service("database", _check_database)
     _check_service("opensearch", _check_opensearch)
 
-    # Handle Ollama async check separately
-    try:
-        ollama_client = OllamaClient(settings)
-        ollama_health = await ollama_client.health_check()
-        services["ollama"] = ServiceStatus(status=ollama_health["status"], message=ollama_health["message"])
-        if ollama_health["status"] != "healthy":
+    # Handle Ollama async check separately (optional when external LLM provider is active)
+    active_llm_provider = (os.environ.get("LLM_PROVIDER") or "hive").strip().lower()
+    if active_llm_provider != "ollama":
+        services["ollama"] = ServiceStatus(
+            status="optional",
+            message=f"Skipped local Ollama check (active LLM_PROVIDER={active_llm_provider})",
+        )
+    else:
+        try:
+            ollama_client = OllamaClient(settings)
+            ollama_health = await ollama_client.health_check()
+            services["ollama"] = ServiceStatus(status=ollama_health["status"], message=ollama_health["message"])
+            if ollama_health["status"] != "healthy":
+                overall_status = "degraded"
+        except Exception as e:
+            services["ollama"] = ServiceStatus(status="unhealthy", message=str(e))
             overall_status = "degraded"
-    except Exception as e:
-        services["ollama"] = ServiceStatus(status="unhealthy", message=str(e))
-        overall_status = "degraded"
 
     return HealthResponse(
         status=overall_status,

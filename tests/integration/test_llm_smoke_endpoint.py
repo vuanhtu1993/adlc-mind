@@ -107,6 +107,45 @@ def test_health_endpoint_is_always_available():
     assert res.json()["status"] in {"ok", "degraded"}
 
 
+def test_ping_health_check_marks_ollama_optional_for_external_llm(monkeypatch):
+    import asyncio
+    import sys
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("LLM_PROVIDER", "hive")
+    if "src.dependencies" not in sys.modules:
+        monkeypatch.setitem(
+            sys.modules,
+            "src.dependencies",
+            SimpleNamespace(DatabaseDep=object, OpenSearchDep=object, SettingsDep=object),
+        )
+    from src.routers import ping
+
+    class _FakeSession:
+        def execute(self, _stmt):
+            return 1
+
+    class _FakeDB:
+        @contextmanager
+        def get_session(self):
+            yield _FakeSession()
+
+    class _FakeOS:
+        def health_check(self):
+            return True
+
+        def get_index_stats(self):
+            return {"index_name": "arxiv-papers", "document_count": 0}
+
+    fake_settings = SimpleNamespace(app_version="0.1.0", environment="development", service_name="rag-api")
+    result = asyncio.run(ping.health_check(fake_settings, _FakeDB(), _FakeOS()))
+    assert result.status == "ok"
+    assert result.services["database"].status == "healthy"
+    assert result.services["opensearch"].status == "healthy"
+    assert result.services["ollama"].status == "optional"
+
+
 def test_infra_health_endpoint_reports_ok_and_error_without_leaking_secrets(monkeypatch):
     # Case 1: All external infra healthy
     monkeypatch.setattr(llm_smoke, "check_postgres_health", lambda: "ok")
