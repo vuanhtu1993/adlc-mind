@@ -1,3 +1,5 @@
+import asyncio
+import inspect
 import logging
 from pathlib import Path
 from typing import Optional
@@ -30,13 +32,18 @@ class PDFParserService:
             raise PDFValidationError(f"PDF file not found: {pdf_path}")
 
         try:
-            result = await self.docling_parser.parse_pdf(pdf_path)
+            # Why: DoclingParser.parse_pdf is synchronous and CPU-bound; offloading to a
+            # thread avoids `object PdfContent can't be used in 'await' expression` and
+            # keeps the asyncio event loop responsive for concurrent arXiv PDF downloads.
+            result = await asyncio.to_thread(self.docling_parser.parse_pdf, pdf_path)
+            if inspect.isawaitable(result):
+                result = await result
             if result:
                 logger.info(f"Parsed {pdf_path.name}")
                 return result
             else:
-                logger.error(f"Docling parsing returned no result for {pdf_path.name}")
-                raise PDFParsingException(f"Docling parsing returned no result for {pdf_path.name}")
+                logger.warning(f"Docling parsing returned no result for {pdf_path.name} (skipped or empty)")
+                return None
 
         except (PDFValidationError, PDFParsingException):
             raise
