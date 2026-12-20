@@ -66,7 +66,9 @@ def llm_smoke_test(
             messages=[{"role": "user", "content": payload.prompt}],
             thinking=payload.thinking,
         )
-    except (LLMProviderError, ValueError) as exc:
+    except ValueError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    except LLMProviderError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     return SmokeResponse(
@@ -85,3 +87,4 @@ def infra_health() -> InfraHealthResponse:
         redis=check_redis_health(),
         langfuse_host_configured=bool(get_langfuse_host()),
     )
+

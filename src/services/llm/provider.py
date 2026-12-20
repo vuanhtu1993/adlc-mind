@@ -24,8 +24,8 @@ class LLMConfig:
     provider: ProviderName
     base_url: str
     model: str
-    api_key: str | None = None
-    auth_token: str | None = None
+    api_key: str | None = field(default=None, repr=False)
+    auth_token: str | None = field(default=None, repr=False)
     thinking_default: bool = False
     timeout_seconds: float = 60.0
 
@@ -248,7 +248,8 @@ class LLMClient:
         if raw_usage is not None:
             prompt_tokens = int(getattr(raw_usage, "prompt_tokens", 0) or 0)
             completion_tokens = int(getattr(raw_usage, "completion_tokens", 0) or 0)
-            total_tokens = int(getattr(raw_usage, "total_tokens", prompt_tokens + completion_tokens) or 0)
+            raw_total = getattr(raw_usage, "total_tokens", None)
+            total_tokens = int(raw_total) if raw_total is not None else prompt_tokens + completion_tokens
             usage = {
                 "prompt_tokens": prompt_tokens,
                 "completion_tokens": completion_tokens,
@@ -292,6 +293,8 @@ class LLMClient:
         if system_parts:
             kwargs["system"] = "\n\n".join(system_parts)
         if tools:
+            # Note: OpenAI-format `tools` schema conversion for Anthropic Messages API
+            # will be added in Phase 2 when multi-turn tool calling on STU is exercised.
             kwargs["tools"] = tools
 
         # Extended thinking on Anthropic also disallows custom temperature values.
@@ -362,7 +365,13 @@ class LLMClient:
 
     def _redact_secrets(self, text: str) -> str:
         redacted = text
-        for secret in (self.config.api_key, self.config.auth_token):
-            if secret:
-                redacted = redacted.replace(secret, "[REDACTED]")
+        # Sort by descending length so a shorter secret that is a substring of a longer
+        # secret cannot partially redact the longer value and leave fragments exposed.
+        secrets = sorted(
+            (secret for secret in (self.config.api_key, self.config.auth_token) if secret),
+            key=len,
+            reverse=True,
+        )
+        for secret in secrets:
+            redacted = redacted.replace(secret, "[REDACTED]")
         return redacted

@@ -22,6 +22,14 @@ def test_compose_default_services_exclude_heavy_and_externalized_services():
     )
     for svc in gated:
         assert svc not in default_services, f"{svc} must be gated behind an optional profile"
+    assert set(default_services) == {"opensearch", "api"}
+
+
+def test_compose_airflow_profile_includes_postgres_dependency():
+    compose_data = yaml.safe_load((ROOT / "compose.yml").read_text(encoding="utf-8"))
+    services = compose_data.get("services", {})
+    assert "local-airflow" in services["airflow"].get("profiles", [])
+    assert "local-airflow" in services["postgres"].get("profiles", [])
 
 
 def test_gitignore_and_env_example_match_configured_resources():

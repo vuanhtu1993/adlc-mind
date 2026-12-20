@@ -66,7 +66,7 @@ Trong `compose.yml` gốc của `jamwithai`, các dịch vụ lưu trữ và qua
 
 1. **PostgreSQL (`POSTGRESQL_URI`):**
    - **Thông số quan sát:** Scheme `postgresql://`, cổng `5432`, có thông tin xác thực, endpoint cloud (`*.supabase.co`), hiện chưa có query parameter `sslmode` tường minh trong URI.
-   - **Xử lý kỹ thuật:** Hàm `normalize_postgres_uri()` (Task 4) đảm bảo chuẩn hóa tiền tố `postgres://` → `postgresql://` cho SQLAlchemy 2.x và che toàn bộ credentials nếu phát sinh lỗi kết nối.
+   - **Xử lý kỹ thuật:** Hàm `normalize_postgres_uri()` chuẩn hóa tiền tố `postgres://` → `postgresql://` cho SQLAlchemy 2.x, còn `check_postgres_health()` che toàn bộ credentials và chỉ trả về trạng thái `"ok" | "error"`.
    - **Xác minh thực tế:** Trạng thái SSL/TLS mặc định với Supabase và kết nối `SELECT 1` qua `GET /api/v1/infra/health` **cần xác minh khi chạy live smoke test ở Task 4**.
 
 2. **Redis (`REDIS_URL`):**
@@ -113,3 +113,4 @@ docker stats --no-stream
 ---
 
 *Made by Anh Tu - Share to be share*
+

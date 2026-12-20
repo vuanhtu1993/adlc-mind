@@ -2,8 +2,10 @@ import os
 from pathlib import Path
 from typing import List, Literal, Optional
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from src.services.connections import normalize_postgres_uri
 
 PROJECT_ROOT = Path(__file__).parent.parent
 ENV_FILE_PATH = PROJECT_ROOT / ".env"
@@ -114,15 +116,47 @@ class LangfuseSettings(BaseConfigSettings):
         case_sensitive=False,
     )
 
-    public_key: str = ""
-    secret_key: str = ""
-    host: str = "http://localhost:3000"  # Self-hosted Langfuse URL
+    public_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("public_key", "LANGFUSE__PUBLIC_KEY", "LANGFUSE_PUBLIC_KEY"),
+    )
+    secret_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("secret_key", "LANGFUSE__SECRET_KEY", "LANGFUSE_SECRET_KEY"),
+    )
+    host: str = Field(
+        default="http://localhost:3000",  # Self-hosted Langfuse URL
+        validation_alias=AliasChoices("host", "LANGFUSE__HOST", "LANGFUSE_BASE_URL", "LANGFUSE_HOST"),
+    )
     enabled: bool = True
     flush_at: int = 15  # Number of events before flushing
     flush_interval: float = 1.0  # Seconds between flushes
     max_retries: int = 3
     timeout: int = 30
     debug: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def fallback_single_underscore_env(cls, data):
+        """Fall back to single-underscore LANGFUSE_* env vars when LANGFUSE__* is empty."""
+        if not isinstance(data, dict):
+            return data
+        result = dict(data)
+        if not (result.get("public_key") or "").strip():
+            fallback_pk = (os.environ.get("LANGFUSE_PUBLIC_KEY") or "").strip()
+            if fallback_pk:
+                result["public_key"] = fallback_pk
+        if not (result.get("secret_key") or "").strip():
+            fallback_sk = (os.environ.get("LANGFUSE_SECRET_KEY") or "").strip()
+            if fallback_sk:
+                result["secret_key"] = fallback_sk
+        if not (result.get("host") or "").strip():
+            fallback_host = (
+                os.environ.get("LANGFUSE_BASE_URL") or os.environ.get("LANGFUSE_HOST") or ""
+            ).strip()
+            if fallback_host:
+                result["host"] = fallback_host
+        return result
 
 
 class RedisSettings(BaseConfigSettings):
@@ -134,6 +168,10 @@ class RedisSettings(BaseConfigSettings):
         case_sensitive=False,
     )
 
+    url: str = Field(
+        default="",
+        validation_alias=AliasChoices("url", "REDIS__URL", "REDIS_URL"),
+    )
     host: str = "localhost"
     port: int = 6379
     password: str = ""
@@ -165,7 +203,10 @@ class Settings(BaseConfigSettings):
     environment: Literal["development", "staging", "production"] = "development"
     service_name: str = "rag-api"
 
-    postgres_database_url: str = "postgresql://rag_user:rag_password@localhost:5432/rag_db"
+    postgres_database_url: str = Field(
+        default="postgresql://rag_user:rag_password@localhost:5432/rag_db",
+        validation_alias=AliasChoices("postgres_database_url", "POSTGRES_DATABASE_URL", "POSTGRESQL_URI"),
+    )
     postgres_echo_sql: bool = False
     postgres_pool_size: int = 20
     postgres_max_overflow: int = 0
@@ -188,9 +229,10 @@ class Settings(BaseConfigSettings):
     @field_validator("postgres_database_url")
     @classmethod
     def validate_database_url(cls, v: str) -> str:
-        if not (v.startswith("postgresql://") or v.startswith("postgresql+psycopg2://")):
+        normalized = normalize_postgres_uri(v)
+        if not (normalized.startswith("postgresql://") or normalized.startswith("postgresql+psycopg2://")):
             raise ValueError("Database URL must start with 'postgresql://' or 'postgresql+psycopg2://'")
-        return v
+        return normalized
 
 
 def get_settings() -> Settings:

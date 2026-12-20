@@ -208,3 +208,61 @@ def test_real_sdk_client_construction_for_hive_and_stu():
     assert hive_client._sdk_client is not None
     assert stu_both._sdk_client is not None
     assert stu_token_only._sdk_client is not None
+
+
+def test_llm_config_repr_hides_secrets():
+    cfg = LLMConfig(
+        provider="stu",
+        base_url="https://stu.example",
+        api_key="super-secret-api-key",
+        auth_token="super-secret-auth-token",
+        model="claude-sonnet-4",
+    )
+    rendered = repr(cfg)
+    assert "super-secret-api-key" not in rendered
+    assert "super-secret-auth-token" not in rendered
+    assert "claude-sonnet-4" in rendered
+
+
+def test_hive_usage_computes_total_tokens_when_total_is_none():
+    class FakeCompletions:
+        def create(self, **kwargs):
+            msg = SimpleNamespace(content="ok", reasoning_content=None, tool_calls=[])
+            usage = SimpleNamespace(prompt_tokens=11, completion_tokens=7, total_tokens=None)
+            return SimpleNamespace(model="deepseek-chat", choices=[SimpleNamespace(message=msg)], usage=usage)
+
+    fake_sdk = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
+    cfg = LLMConfig(
+        provider="hive",
+        base_url="https://hive.example/v1",
+        api_key="hive-secret",
+        model="deepseek-chat",
+    )
+    resp = LLMClient(cfg, sdk_client=fake_sdk).complete(messages=[{"role": "user", "content": "hi"}])
+    assert resp.usage == {"prompt_tokens": 11, "completion_tokens": 7, "total_tokens": 18}
+
+
+def test_redaction_orders_longer_secrets_first_to_avoid_partial_leaks():
+    short_secret = "abc123"
+    long_secret = "prefix-abc123-suffix"
+
+    class FailingMessages:
+        def create(self, **kwargs):
+            raise RuntimeError(f"auth failed for {long_secret} and {short_secret}")
+
+    fake_sdk = SimpleNamespace(messages=FailingMessages())
+    cfg = LLMConfig(
+        provider="stu",
+        base_url="https://stu.example",
+        api_key=short_secret,
+        auth_token=long_secret,
+        model="claude-sonnet-4",
+    )
+    client = LLMClient(cfg, sdk_client=fake_sdk)
+    with pytest.raises(LLMProviderError) as exc_info:
+        client.complete(messages=[{"role": "user", "content": "hi"}])
+    message = str(exc_info.value)
+    assert long_secret not in message
+    assert short_secret not in message
+    assert "prefix-" not in message
+    assert "-suffix" not in message

@@ -148,7 +148,7 @@ services:
   postgres:
     image: postgres:16-alpine
     container_name: rag-postgres
-    profiles: ["local-db"]
+    profiles: ["local-db", "local-airflow"]
     environment:
       - POSTGRES_DB=rag_db
       - POSTGRES_USER=rag_user

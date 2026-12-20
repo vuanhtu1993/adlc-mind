@@ -82,6 +82,27 @@ def test_smoke_endpoint_returns_502_on_provider_error():
         app.dependency_overrides.clear()
 
 
+def test_smoke_endpoint_returns_500_on_config_value_error():
+    def _broken_factory(_p):
+        raise ValueError("Missing required environment variable(s) for hive provider: HIVE_API_KEY")
+
+    app.dependency_overrides[get_llm_client_factory] = lambda: _broken_factory
+    try:
+        client = TestClient(app)
+        res = client.post("/api/v1/llm/smoke", json={"prompt": "ping", "provider": "hive"})
+        assert res.status_code == 500
+        assert "HIVE_API_KEY" in res.json()["detail"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_health_endpoint_is_always_available():
+    client = TestClient(app)
+    res = client.get("/api/v1/health")
+    assert res.status_code == 200
+    assert res.json()["status"] in {"ok", "degraded"}
+
+
 def test_infra_health_endpoint_reports_ok_and_error_without_leaking_secrets(monkeypatch):
     # Case 1: All external infra healthy
     monkeypatch.setattr(llm_smoke, "check_postgres_health", lambda: "ok")
@@ -123,3 +144,4 @@ def test_infra_health_endpoint_reports_ok_and_error_without_leaking_secrets(monk
     assert "s3cr3t_redis" not in err_res.text
     assert "postgres://" not in err_res.text
     assert "redis://" not in err_res.text
+
