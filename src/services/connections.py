@@ -20,8 +20,12 @@ def normalize_postgres_uri(uri: str) -> str:
     to ``postgresql://``.
     """
     cleaned = uri.strip()
-    if cleaned.startswith("postgres://"):
-        return "postgresql://" + cleaned[len("postgres://") :]
+    for prefix in ("postgres://", "postgresql://", "postgresql+psycopg://"):
+        if cleaned.startswith(prefix):
+            # Why: SQLAlchemy 2.1 defaults bare postgresql:// to psycopg v3, while
+            # jamwithai ships psycopg2-binary; pinning postgresql+psycopg2:// works
+            # on both SQLAlchemy 2.0 (Docker) and 2.1 (local venv).
+            return "postgresql+psycopg2://" + cleaned[len(prefix) :]
     return cleaned
 
 
@@ -98,3 +102,4 @@ def check_redis_health(
                 client.close()
             except Exception:
                 pass
+

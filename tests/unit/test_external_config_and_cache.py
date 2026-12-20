@@ -33,7 +33,7 @@ def test_settings_picks_up_external_postgres_redis_and_langfuse_env(monkeypatch)
         redis=RedisSettings(_env_file=None),
     )
 
-    assert settings.postgres_database_url == "postgresql://user:pass@db.supabase.co:5432/postgres"
+    assert settings.postgres_database_url == "postgresql+psycopg2://user:pass@db.supabase.co:5432/postgres"
     assert settings.redis.url == "rediss://default:token@demo.upstash.io:6379"
     assert settings.langfuse.host == "https://jp.cloud.langfuse.com"
     assert settings.langfuse.public_key == "pk-lf-test"

@@ -35,8 +35,12 @@ class _FailingClient:
 
 
 def test_normalize_postgres_uri_and_langfuse_host():
-    assert normalize_postgres_uri("postgres://user:pass@host:5432/db") == "postgresql://user:pass@host:5432/db"
-    assert normalize_postgres_uri("postgresql://user:pass@host:5432/db") == "postgresql://user:pass@host:5432/db"
+    assert normalize_postgres_uri("postgres://user:pass@host:5432/db") == "postgresql+psycopg2://user:pass@host:5432/db"
+    assert normalize_postgres_uri("postgresql://user:pass@host:5432/db") == "postgresql+psycopg2://user:pass@host:5432/db"
+    assert (
+        normalize_postgres_uri("postgresql+psycopg://user:pass@host:5432/db")
+        == "postgresql+psycopg2://user:pass@host:5432/db"
+    )
     assert get_langfuse_host({"LANGFUSE_BASE_URL": "https://cloud.langfuse.com"}) == "https://cloud.langfuse.com"
     assert get_langfuse_host({"LANGFUSE_HOST": "https://us.cloud.langfuse.com"}) == "https://us.cloud.langfuse.com"
     assert (
