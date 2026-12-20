@@ -15,7 +15,10 @@ def test_airflow_service_uses_external_postgres_and_mounts_docling_cache():
     env_items = airflow.get("environment", [])
     env_keys = {item.split("=", 1)[0] for item in env_items}
     assert "POSTGRES_DATABASE_URL" not in env_keys
-    assert "HF_HOME" in env_keys
+    assert "HF_HOME=/opt/airflow/.cache/huggingface" in env_items
+
+    dockerfile = (ROOT / "airflow" / "Dockerfile").read_text()
+    assert ".cache/huggingface" in dockerfile
 
     volumes = airflow.get("volumes", [])
     assert any("docling_cache:/opt/airflow/.cache" in v for v in volumes)
