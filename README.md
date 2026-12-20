@@ -565,3 +565,4 @@ uv run pytest                 # Run tests
 ## 📄 License
 
 MIT License - see [LICENSE](LICENSE) file for details.
+# adlc-mind
