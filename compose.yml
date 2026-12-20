@@ -106,6 +106,10 @@ services:
       - OPENSEARCH_HOST=http://opensearch:9200
       - OPENSEARCH__HOST=http://opensearch:9200
       - HF_HOME=/opt/airflow/.cache/huggingface
+      # Raised from 30p/20MB after pilot showed 6/10 recent cs.AI papers exceed defaults
+      - PDF_PARSER__MAX_PAGES=80
+      - PDF_PARSER__MAX_FILE_SIZE_MB=50
+      - ARXIV__MAX_CONCURRENT_PARSING=2
     volumes:
       - ./airflow/dags:/opt/airflow/dags
       - airflow_logs:/opt/airflow/logs
