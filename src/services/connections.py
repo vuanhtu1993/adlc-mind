@@ -6,7 +6,10 @@ from collections.abc import Mapping
 import os
 from typing import Literal
 
-import redis
+try:
+    import redis
+except ModuleNotFoundError:  # Why: Airflow worker uses normalize_postgres_uri without needing redis client
+    redis = None  # type: ignore[assignment]
 from sqlalchemy import create_engine, text
 
 HealthStatus = Literal["ok", "error"]
@@ -83,7 +86,7 @@ def check_redis_health(
     are never exposed in error responses.
     """
     raw_url = (url if url is not None else os.environ.get("REDIS_URL", "")).strip()
-    if not raw_url:
+    if not raw_url or redis is None:
         return "error"
 
     client = None
