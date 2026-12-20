@@ -25,11 +25,12 @@ def test_compose_default_services_exclude_heavy_and_externalized_services():
     assert set(default_services) == {"opensearch", "api"}
 
 
-def test_compose_airflow_profile_includes_postgres_dependency():
+def test_compose_airflow_profile_excludes_local_postgres_dependency():
     compose_data = yaml.safe_load((ROOT / "compose.yml").read_text(encoding="utf-8"))
     services = compose_data.get("services", {})
     assert "local-airflow" in services["airflow"].get("profiles", [])
-    assert "local-airflow" in services["postgres"].get("profiles", [])
+    assert "local-airflow" not in services["postgres"].get("profiles", [])
+    assert "postgres" not in services["airflow"].get("depends_on", {})
 
 
 def test_gitignore_and_env_example_match_configured_resources():
