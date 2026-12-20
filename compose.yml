@@ -106,10 +106,11 @@ services:
       - OPENSEARCH_HOST=http://opensearch:9200
       - OPENSEARCH__HOST=http://opensearch:9200
       - HF_HOME=/opt/airflow/.cache/huggingface
-      # Raised from 30p/20MB after pilot showed 6/10 recent cs.AI papers exceed defaults
-      - PDF_PARSER__MAX_PAGES=80
-      - PDF_PARSER__MAX_FILE_SIZE_MB=50
-      - ARXIV__MAX_CONCURRENT_PARSING=2
+      # Raised from 30p/20MB after pilot showed 6/10 recent cs.AI papers exceed defaults;
+      # keep max_concurrent_parsing=1 to stay under Docker Desktop 7.65 GiB RAM (2 caused SIGKILL -9 OOM).
+      - PDF_PARSER__MAX_PAGES=60
+      - PDF_PARSER__MAX_FILE_SIZE_MB=35
+      - ARXIV__MAX_CONCURRENT_PARSING=1
     volumes:
       - ./airflow/dags:/opt/airflow/dags
       - airflow_logs:/opt/airflow/logs
